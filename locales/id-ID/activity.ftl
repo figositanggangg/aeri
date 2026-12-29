@@ -48,6 +48,7 @@ status-no-clean-tracks = Tidak ada lagu non-eksplisit untuk diputar
 status-signed-in = Berhasil masuk
 status-signed-out = Berhasil keluar
 status-switched-channel = Pindah ke { $name }
+status-switched-account = Pindah ke { $name }
 status-skipped-track = “{ $title }” dilewati: { $reason }
 status-track-failed = Tidak dapat memutar “{ $title }”: { $reason }
 status-track-from-device = “{ $title }” dilanjutkan dari perangkat Anda yang lain. Tekan putar untuk melanjutkan.

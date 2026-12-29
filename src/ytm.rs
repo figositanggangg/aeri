@@ -2178,7 +2178,7 @@ fn parse_channels(v: &Value) -> Vec<Channel> {
 }
 
 /// The first value under `key`, anywhere in `v`.
-fn find_key<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+pub(crate) fn find_key<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     match v {
         Value::Object(m) => m.get(key).or_else(|| m.values().find_map(|x| find_key(x, key))),
         Value::Array(a) => a.iter().find_map(|x| find_key(x, key)),
@@ -3822,7 +3822,7 @@ fn runs(v: &Value) -> impl Iterator<Item = &Value> {
     arr(&v["runs"]).iter()
 }
 
-fn text(v: &Value) -> Option<String> {
+pub(crate) fn text(v: &Value) -> Option<String> {
     let s: String = runs(v).filter_map(|r| r["text"].as_str()).collect();
     (!s.is_empty()).then_some(s)
 }

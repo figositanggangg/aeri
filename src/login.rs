@@ -79,6 +79,39 @@ const SAFARI_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWe
 pub const FLAG: &str = "--login";
 pub const SPOTIFY_FLAG: &str = "--login-spotify";
 
+/// Google sign-in through Firefox: the cookies Firefox already holds are used as they
+/// are; with none, Firefox opens on the sign-in page and its store is watched until the
+/// sign-in arrives. Where Firefox can't be started, the app's own window takes over.
+pub fn spawn_google(profile_dir: PathBuf, done: impl FnOnce(Outcome) + Send + 'static) {
+    std::thread::Builder::new()
+        .name("login-firefox".into())
+        .spawn(move || {
+            if let Some(c) = crate::firefox::cookie_header() {
+                done(Outcome::Cookie(c));
+                return;
+            }
+            match crate::firefox::launch(Site::Google.start()) {
+                crate::firefox::Launch::Opened => {
+                    let started = std::time::Instant::now();
+                    loop {
+                        std::thread::sleep(crate::firefox::POLL);
+                        if let Some(c) = crate::firefox::cookie_header() {
+                            done(Outcome::Cookie(c));
+                            return;
+                        }
+                        if started.elapsed() >= crate::firefox::WAIT {
+                            done(Outcome::Failed("no sign-in in Firefox within 10 minutes".into()));
+                            return;
+                        }
+                    }
+                }
+                crate::firefox::Launch::Missing => spawn(Site::Google, profile_dir, done),
+                crate::firefox::Launch::Failed(e) => done(Outcome::Failed(e)),
+            }
+        })
+        .expect("spawn login thread");
+}
+
 /// Show the sign-in window in a child process; `done` is called exactly once.
 pub fn spawn(site: Site, profile_dir: PathBuf, done: impl FnOnce(Outcome) + Send + 'static) {
     std::thread::Builder::new()

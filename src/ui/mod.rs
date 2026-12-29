@@ -884,6 +884,12 @@ pub struct App {
     channels_asked: Option<f64>,
     /// The channel being switched to, named for the toast once it's done.
     switching_to: Option<String>,
+    /// The browser's signed-in Google accounts and which one is used, once Settings asked.
+    google_accounts: Option<crate::backend::GoogleAccounts>,
+    /// When they were last asked for (`ui.input` time).
+    google_accounts_asked: Option<f64>,
+    /// The Google account being switched to, named for the toast once it's done.
+    switching_account_to: Option<String>,
     /// Last launch's playlists, shown in the sidebar until the library arrives.
     sidebar_cache: Option<Vec<Card>>,
     /// Playlists kept at the top of the sidebar and Library › Playlists, last pinned first.
@@ -1794,6 +1800,9 @@ impl App {
             channels: None,
             channels_asked: None,
             switching_to: None,
+            google_accounts: None,
+            google_accounts_asked: None,
+            switching_account_to: None,
             sidebar_cache: None,
             pinned: get("pinned_playlists").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
             hidden: get("hidden_playlists").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),

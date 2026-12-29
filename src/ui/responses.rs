@@ -1183,6 +1183,17 @@ impl App {
                     }
                 }
             }
+            Resp::GoogleAccounts(g) => self.google_accounts = Some(g),
+            Resp::SwitchedGoogleAccount { error } => {
+                let name = self.switching_account_to.take().unwrap_or_else(|| crate::tr!("settings-another-account").to_owned());
+                match error {
+                    Some(e) => self.toast(e),
+                    None => {
+                        self.on_resp(Resp::LoggedIn(true), now);
+                        self.toast(crate::tr!("status-switched-account", name = name.as_str()));
+                    }
+                }
+            }
             Resp::LoggedIn(v) => self.on_logged_in(v, now),
             Resp::Error(e) => self.on_error(e, None),
             Resp::LoadFailed { load, failed } => match *failed {
@@ -1531,6 +1542,8 @@ impl App {
         self.switch_offline_playlists();
         self.channels = None;
         self.channels_asked = None;
+        self.google_accounts = None;
+        self.google_accounts_asked = None;
         // Recent searches belong to the account.
         self.suggestions = Default::default();
         self.suggest_sel = None;

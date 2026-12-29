@@ -71,7 +71,7 @@ impl App {
             return;
         }
         let (backend, busy, ctx) = (self.backend.clone(), self.signing_in.clone(), ctx.clone());
-        crate::login::spawn(crate::login::Site::Google, self.backend.login_profile(), move |outcome| {
+        crate::login::spawn_google(self.backend.login_profile(), move |outcome| {
             match outcome {
                 crate::login::Outcome::Cookie(c) => backend.request(Req::SetCookie(c)),
                 crate::login::Outcome::Cancelled => {}

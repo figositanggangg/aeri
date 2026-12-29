@@ -3342,6 +3342,10 @@ fn settings_account(app: &mut App, ui: &mut Ui) {
         app.channels_asked = Some(now);
         app.backend.request(crate::backend::Req::Channels);
     }
+    if app.logged_in && app.google_accounts_asked.is_none_or(|at| now - at > 60.0) {
+        app.google_accounts_asked = Some(now);
+        app.backend.request(crate::backend::Req::GoogleAccounts);
+    }
     settings_section(ui, tr!("settings-account"), None, None, |ui| {
         if app.logged_in {
             let name = app.account_name.clone().unwrap_or_else(|| "YouTube Music".to_owned());
@@ -3354,6 +3358,12 @@ fn settings_account(app: &mut App, ui: &mut Ui) {
                 divider(ui);
                 setting_row(ui, tr!("settings-channel"), Some(tr!("settings-channel-desc")), |ui| {
                     channel_picker(app, ui);
+                });
+            }
+            if app.google_accounts.as_ref().is_some_and(|g| g.list.len() > 1) {
+                divider(ui);
+                setting_row(ui, tr!("settings-google-account"), Some(tr!("settings-google-account-desc")), |ui| {
+                    google_account_picker(app, ui);
                 });
             }
             divider(ui);
@@ -3410,6 +3420,35 @@ fn settings_account(app: &mut App, ui: &mut Ui) {
     if sign_out {
         app.settle_now();
         app.backend.request(crate::backend::Req::Logout);
+    }
+}
+
+fn google_account_picker(app: &mut App, ui: &mut Ui) {
+    let Some(crate::backend::GoogleAccounts { list, current, epoch }) = &app.google_accounts else { return };
+    let shown = list.iter().find(|(i, _)| current.as_ref() == Some(i)).map(|(_, n)| n.clone()).unwrap_or_else(|| tr!("settings-another-account").to_owned());
+    if app.transfer.running() {
+        widgets::note(ui, tr!("settings-channel-not-during-transfer"), theme::regular(13.0), theme::text_dim());
+        return;
+    }
+    let switching = app.switching_account_to.is_some();
+    let btn = dropdown_button(ui, if switching { tr!("settings-switching") } else { &shown }, 220.0, tr!("settings-google-account"));
+    let mut pick = None;
+    widgets::menu_popup(&btn).show(|ui| {
+        widgets::menu_body(ui, 300.0);
+        dropdown_list(ui, 320.0, |ui| {
+            for (index, name) in list {
+                if option_row(ui, name, current.as_ref() == Some(index)).clicked() {
+                    pick = Some((*index, name.clone()));
+                    ui.close();
+                }
+            }
+        });
+    });
+    if let Some((index, name)) = pick.filter(|(i, _)| current.as_ref() != Some(i) && !switching) {
+        app.switching_account_to = Some(name);
+        let epoch = *epoch;
+        app.settle_now();
+        app.backend.request(crate::backend::Req::SwitchGoogleAccount { index, epoch });
     }
 }
 

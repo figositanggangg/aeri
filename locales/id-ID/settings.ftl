@@ -60,6 +60,9 @@ settings-cookie-hint = Header Cookie (SAPISID=…; SID=…)
 settings-sign-in = Masuk
 settings-no-channel = { $name } (Tanpa channel)
 settings-another-channel = Channel lain
+settings-google-account = Akun Google
+settings-google-account-desc = Akun Google yang masuk di Firefox. Masing-masing punya koleksi, lagu yang disukai, riwayat, dan rekomendasi sendiri.
+settings-another-account = Akun lain
 settings-channel-not-during-transfer = Tidak dapat dilakukan saat transfer sedang berjalan
 settings-switching = Beralih channel…
 settings-music-premium = Akun saya memiliki YouTube Music Premium

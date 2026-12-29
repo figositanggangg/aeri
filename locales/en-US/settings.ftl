@@ -61,6 +61,9 @@ settings-cookie-hint = Cookie header (SAPISID=…; SID=…)
 settings-sign-in = Sign in
 settings-no-channel = { $name } (No channel)
 settings-another-channel = Another channel
+settings-google-account = Google account
+settings-google-account-desc = The Google accounts signed in in Firefox. Each has its own library, likes, history and recommendations.
+settings-another-account = Another account
 settings-channel-not-during-transfer = Not while a transfer runs
 settings-switching = Switching…
 settings-music-premium = My account has YouTube Music Premium

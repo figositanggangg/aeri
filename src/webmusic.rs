@@ -139,6 +139,16 @@ impl Session {
         Self { page_id, ..self.clone() }
     }
 
+    /// Which of the browser's signed-in Google accounts this is (`X-Goog-AuthUser`).
+    pub fn index(&self) -> u32 {
+        self.session_index
+    }
+
+    /// The same sign-in acting as another Google account signed in in the same browser.
+    pub fn on_index(&self, index: u32) -> Self {
+        Self { session_index: index, page_id: None, cache_id: uuid::Uuid::new_v4().to_string(), ..self.clone() }
+    }
+
     /// `None` when signed out. A session saved by an older version is carried over.
     pub fn load(data_dir: &Path) -> Option<Self> {
         if let Some(mut s) = crate::vault::get(VAULT, data_dir).and_then(|b| serde_json::from_slice::<Self>(&b).ok()) {

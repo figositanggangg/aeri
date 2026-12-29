@@ -619,6 +619,38 @@ impl Api {
         Ok(self.epoch.fetch_add(1, Relaxed) + 1)
     }
 
+    /// The browser's signed-in Google accounts, by their `X-Goog-AuthUser` index, and the
+    /// names YouTube Music shows for them.
+    pub async fn google_accounts(&self) -> anyhow::Result<Vec<(u32, String)>> {
+        let account = self.account().ok_or_else(|| anyhow::anyhow!("sign in first"))?;
+        let signed_out = self.signed_out.load(Relaxed);
+        let mut out = Vec::new();
+        for index in 0..10 {
+            let probe = account.on_index(index);
+            let Ok(v) = self.call_as("account/account_menu", json!({}), &probe).await else { break };
+            let Some(header) = crate::ytm::find_key(&v, "activeAccountHeaderRenderer") else { break };
+            let name = crate::ytm::text(&header["accountName"])
+                .or_else(|| crate::ytm::text(&header["email"]))
+                .unwrap_or_else(|| format!("Account {}", index + 1));
+            out.push((index, name));
+        }
+        self.signed_out.store(signed_out, Relaxed);
+        anyhow::ensure!(!out.is_empty(), "no signed-in Google accounts");
+        Ok(out)
+    }
+
+    /// Act as another of the browser's signed-in Google accounts from now on, by its
+    /// `X-Goog-AuthUser` index. Only if requests still go as at `epoch`: another sign-in
+    /// since has other accounts. The new epoch.
+    pub fn switch_google(&self, index: u32, epoch: u64) -> anyhow::Result<u64> {
+        let mut slot = self.account.write().unwrap();
+        anyhow::ensure!(self.epoch() == epoch, crate::tr!("backend-channel-account-changed"));
+        let next = slot.as_ref().ok_or_else(|| anyhow::anyhow!("sign in first"))?.on_index(index);
+        anyhow::ensure!(self.file.parent().is_some_and(|dir| next.save(dir)), crate::tr!("backend-channel-not-saved"));
+        *slot = Some(Arc::new(next));
+        Ok(self.epoch.fetch_add(1, Relaxed) + 1)
+    }
+
     /// YouTube refuses the odd anonymous request (403) too, at random: the same one goes
     /// through a moment later, with the same visitor ID (a new one is refused as often).
     /// So send it again shortly, up to three times, and read music.youtube.com for a
@@ -669,7 +701,11 @@ impl Api {
         // the channel this request was made for.
         let current = account.and_then(|a| {
             let c = self.account().filter(|c| c.same_login(a))?;
-            Some(if c.channel() == a.channel() { c } else { Arc::new(c.on_channel(a.channel().map(str::to_owned))) })
+            Some(if c.channel() == a.channel() && c.index() == a.index() {
+                c
+            } else {
+                Arc::new(c.on_index(a.index()).on_channel(a.channel().map(str::to_owned)))
+            })
         });
         let account = current.as_deref().or(account);
         // Signed in, the account's own visitor ID, as the site sends.

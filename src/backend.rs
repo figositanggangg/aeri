@@ -83,6 +83,10 @@ pub enum Req {
     /// Act as another of them from now on: a brand channel's page id, or `None` for the
     /// account's own channel. `epoch`: the list's, picked from.
     SwitchChannel { page_id: Option<String>, epoch: u64 },
+    /// The browser's signed-in Google accounts, by their `X-Goog-AuthUser` index.
+    GoogleAccounts,
+    /// Act as another of them from now on. `epoch`: the list's, picked from.
+    SwitchGoogleAccount { index: u32, epoch: u64 },
     /// The queue another device left off with (YouTube Music's own cross-device queue).
     ServerQueue,
     SongRating { video_id: String, round: u64 },
@@ -244,6 +248,8 @@ impl Req {
             Req::Account => crate::tr!("settings-account"),
             Req::Channels => crate::tr!("settings-channel"),
             Req::SwitchChannel { .. } => crate::tr!("backend-channel-switch"),
+            Req::GoogleAccounts => crate::tr!("settings-google-account"),
+            Req::SwitchGoogleAccount { .. } => crate::tr!("settings-google-account"),
             Req::ServerQueue => crate::tr!("ui-queue"),
             Req::SongRating { .. } => crate::tr!("backend-rating"),
             Req::Upload(_) => crate::tr!("nav-upload-music"),
@@ -303,7 +309,7 @@ impl Req {
 
     /// Background requests fail quietly (logged, no toast).
     fn quiet(&self) -> bool {
-        matches!(self, Req::Suggest { .. } | Req::Suggestions { .. } | Req::Account | Req::Channels | Req::ServerQueue | Req::SongRating { .. } | Req::Art { .. } | Req::Radio { smart: true, .. } | Req::Prefetch { .. } | Req::StageNext { .. } | Req::GaplessStarted { .. } | Req::HomeMore(..) | Req::HistoryMore(_) | Req::Lyrics { .. } | Req::Segments { .. } | Req::Heatmap { .. } | Req::Waveform { .. } | Req::HookPreview { .. } | Req::ArtistPicture { .. } | Req::MusicVideo(_) | Req::LyricsExtras { .. } | Req::Comments { .. } | Req::CommentsPage { .. } | Req::CommentAction { .. } | Req::Related { .. } | Req::Reachable | Req::KeptListed { .. } | Req::SongAlbum(_) | Req::RemoteAddToPlaylist { .. })
+        matches!(self, Req::Suggest { .. } | Req::Suggestions { .. } | Req::Account | Req::Channels | Req::GoogleAccounts | Req::ServerQueue | Req::SongRating { .. } | Req::Art { .. } | Req::Radio { smart: true, .. } | Req::Prefetch { .. } | Req::StageNext { .. } | Req::GaplessStarted { .. } | Req::HomeMore(..) | Req::HistoryMore(_) | Req::Lyrics { .. } | Req::Segments { .. } | Req::Heatmap { .. } | Req::Waveform { .. } | Req::HookPreview { .. } | Req::ArtistPicture { .. } | Req::MusicVideo(_) | Req::LyricsExtras { .. } | Req::Comments { .. } | Req::CommentsPage { .. } | Req::CommentAction { .. } | Req::Related { .. } | Req::Reachable | Req::KeptListed { .. } | Req::SongAlbum(_) | Req::RemoteAddToPlaylist { .. })
     }
 }
 
@@ -636,6 +642,15 @@ pub struct Channels {
     pub epoch: u64,
 }
 
+/// The browser's signed-in Google accounts.
+pub struct GoogleAccounts {
+    pub list: Vec<(u32, String)>,
+    /// The `X-Goog-AuthUser` index requests go as.
+    pub current: Option<u32>,
+    /// [`ytmapi::Api::epoch`] when listed: a switch picked from here applies only then.
+    pub epoch: u64,
+}
+
 /// A playlist's picture changed in Edit playlist.
 pub enum CoverChange {
     /// A picture of the listener's own, a square JPEG (`art::playlist_cover`).
@@ -695,6 +710,9 @@ pub enum Resp {
     Channels(Channels),
     /// A `Req::SwitchChannel` is done (requests go as `epoch` now), or `error` says why it isn't.
     SwitchedChannel { page_id: Option<String>, epoch: u64, error: Option<String> },
+    GoogleAccounts(GoogleAccounts),
+    /// A `Req::SwitchGoogleAccount` is done, or `error` says why it isn't.
+    SwitchedGoogleAccount { error: Option<String> },
     ServerQueue(ytm::ServerQueue),
     /// Upload finished: how many files went up, and which failed.
     Uploaded { done: usize, failed: Vec<String> },
@@ -847,6 +865,7 @@ impl Resp {
                 | Resp::Uploads(_)
                 | Resp::Account { .. }
                 | Resp::Channels(_)
+                | Resp::GoogleAccounts(_)
                 | Resp::ServerQueue(_)
                 | Resp::Liked { .. }
                 | Resp::Disliked { .. }
@@ -1646,6 +1665,18 @@ impl Backend {
         Ok(epoch)
     }
 
+    async fn switch_google_account(&self, index: u32, epoch: u64) -> anyhow::Result<u64> {
+        let _likes = LIKES.try_lock().map_err(|_| anyhow::anyhow!(crate::tr!("backend-channel-wait-likes")))?;
+        let mut premium = self.premium.lock().await;
+        let epoch = self.api.switch_google(index, epoch)?;
+        *premium = Err(None);
+        drop(premium);
+        self.account_changed();
+        self.warm_signed_in();
+        log::info!("switched Google account");
+        Ok(epoch)
+    }
+
     async fn forget_session(&self) {
         self.api.sign_out();
         self.account_changed();
@@ -1993,6 +2024,18 @@ impl Backend {
                     Err(e) => {
                         log::warn!("switching channel failed: {e:#}");
                         Resp::SwitchedChannel { page_id, epoch, error: Some(e.to_string()) }
+                    }
+                },
+                Req::GoogleAccounts => {
+                    let epoch = api.epoch();
+                    let list = api.google_accounts().await?;
+                    Resp::GoogleAccounts(GoogleAccounts { list, current: api.account().map(|a| a.index()), epoch })
+                }
+                Req::SwitchGoogleAccount { index, epoch } => match self.switch_google_account(index, epoch).await {
+                    Ok(_) => Resp::SwitchedGoogleAccount { error: None },
+                    Err(e) => {
+                        log::warn!("switching Google account failed: {e:#}");
+                        Resp::SwitchedGoogleAccount { error: Some(e.to_string()) }
                     }
                 },
                 Req::ServerQueue => match ytm::server_queue(api).await? {
